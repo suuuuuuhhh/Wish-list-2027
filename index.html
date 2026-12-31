@@ -910,9 +910,10 @@
      비워 두면 자동으로 이 기기 localStorage 모드로 동작합니다.
      ========================================================= */
   const SUPABASE_CONFIG = {
-    url: "",
-    anonKey: ""
+    url: "https://yruvbkukwoefitwurqqm.supabase.co",
+    anonKey: "sb_publishable_tm8tWeZwVbhEkrXpiLT7HQ_Wvzpqq_6"
   };
+  const ROOM_ROW_ID = { g1: 1, g2: 2, me: 3 };
   const ADMIN_PIN = "0115";
   const HAS_REMOTE = !!(SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey);
 
@@ -920,7 +921,7 @@
     "2027": {
       id: "g1",
       sub: "GROUP 01 · PIN 2027",
-      title: "무리 1의 2027",
+      title: "Back to 2021",
       defaultNotice: {
         id: "n_init_1",
         text: "Hello! 2027년에 꼭 같이 하고 싶은 것들 자유롭게 적어 줘.\n장소 링크도 붙여 두면 안 까먹어!",
@@ -1026,6 +1027,109 @@
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const txt = await res.text();
     return txt ? JSON.parse(txt) : null;
+  }
+
+  let syncTimer = null;
+  let lastPushAt = 0;
+
+  async function pushRoomRemote(room) {
+    if (!HAS_REMOTE || !room) return;
+    const rowId = ROOM_ROW_ID[room.id];
+    if (!rowId) return;
+    lastPushAt = Date.now();
+    try {
+      const meta = getRoomMeta(room.id);
+      const payload = {
+        roomId: room.id,
+        title: meta.title,
+        pin: meta.pin,
+        notice: loadNotice(room),
+        wishes: loadWishes(room),
+        objects: loadObjects(room)
+      };
+      await sbFetch(`wish_store?id=eq.${rowId}`, {
+        method: "PATCH",
+        body: JSON.stringify({ data: payload })
+      });
+    } catch (e) {
+      console.warn("sync push err:", e);
+    }
+  }
+
+  function applyRemoteRoom(row) {
+    if (!row || !row.data || !row.data.roomId) return false;
+    const d = row.data;
+    const rid = d.roomId;
+    const room = ROOM_BY_ID[rid];
+    if (!room) return false;
+
+    if (d.title || d.pin) {
+      lsSet(`w27web_meta_${rid}`, JSON.stringify({
+        title: d.title || room.title,
+        pin: d.pin || room.defaultPin
+      }));
+    }
+    if (d.notice && d.notice.id) {
+      lsSet(`w27v4_notice_${rid}`, JSON.stringify(d.notice));
+    }
+    if (Array.isArray(d.wishes)) {
+      lsSet(`w27v3_init_${rid}`, "1");
+      lsKeys(`w27v3_w_${rid}_`).forEach((k) => lsDel(k));
+      d.wishes.forEach((w) => {
+        if (w && w.id) lsSet(`w27v3_w_${rid}_${w.id}`, JSON.stringify(w));
+      });
+    }
+    if (Array.isArray(d.objects)) {
+      lsSet(`w27v5_sinit_${rid}`, "1");
+      lsKeys(`w27v5_s_${rid}_`).forEach((k) => lsDel(k));
+      d.objects.forEach((o) => {
+        if (o && o.id) lsSet(`w27v5_s_${rid}_${o.id}`, JSON.stringify(o));
+      });
+    }
+    return true;
+  }
+
+  async function pullAllRemote(refreshActive = false) {
+    if (!HAS_REMOTE) return;
+    if (Date.now() - lastPushAt < 1800) return;
+    try {
+      const rows = await sbFetch("wish_store?select=id,data&order=id.asc");
+      if (!Array.isArray(rows)) return;
+      let prevSig = "";
+      if (refreshActive && currentRoom) {
+        prevSig = JSON.stringify({
+          m: getRoomMeta(currentRoom.id),
+          n: loadNotice(currentRoom),
+          w: loadWishes(currentRoom),
+          o: loadObjects(currentRoom).map((x) => x.id)
+        });
+      }
+      rows.forEach(applyRemoteRoom);
+      if (refreshActive && currentRoom) {
+        const nextMeta = getRoomMeta(currentRoom.id);
+        const nextSig = JSON.stringify({
+          m: nextMeta,
+          n: loadNotice(currentRoom),
+          w: loadWishes(currentRoom),
+          o: loadObjects(currentRoom).map((x) => x.id)
+        });
+        if (nextSig !== prevSig) {
+          $("roomTitle").textContent = nextMeta.title;
+          $("roomSub").textContent = `${currentRoom.id.toUpperCase()} · PIN ${nextMeta.pin}`;
+          renderWishes();
+          const curIds = bodies.map((b) => b.id).sort().join(",");
+          const nextObjs = loadObjects(currentRoom);
+          const nextIds = nextObjs.map((x) => x.id).sort().join(",");
+          if (curIds !== nextIds) {
+            clearStage();
+            nextObjs.forEach((o, i) => spawnBody(o, i, nextObjs.length));
+          }
+          showPostitOverlay(false);
+        }
+      }
+    } catch (e) {
+      console.warn("sync pull err:", e);
+    }
   }
 
   function lsGet(k) { try { return localStorage.getItem(k); } catch { return null; } }
@@ -1166,6 +1270,7 @@
     lsSet(`w27v4_notice_${currentRoom.id}`, JSON.stringify({
       id, text, author, date: todayStr()
     }));
+    pushRoomRemote(currentRoom);
     closeNoticeModal();
     showPostitOverlay(true);
   });
@@ -1260,6 +1365,7 @@
         ensureWishesInit(currentRoom);
         const next = { ...w, done: !w.done, date: !w.done ? todayStr() : "", ts: Date.now() };
         lsSet(`w27v3_w_${currentRoom.id}_${w.id}`, JSON.stringify(next));
+        pushRoomRemote(currentRoom);
         renderWishes();
         if (next.done) shakePile(0.32);
       };
@@ -1274,6 +1380,7 @@
         e.stopPropagation();
         ensureWishesInit(currentRoom);
         lsDel(`w27v3_w_${currentRoom.id}_${w.id}`);
+        pushRoomRemote(currentRoom);
         renderWishes();
       });
 
@@ -1309,6 +1416,7 @@
     lsSet(`w27v3_w_${currentRoom.id}_${id}`, JSON.stringify({
       id, text, author, link, done: false, date: "", ts: Date.now()
     }));
+    pushRoomRemote(currentRoom);
     $("wishText").value = "";
     $("wishLink").value = "";
     closeAdd();
@@ -1505,6 +1613,7 @@
         };
         ensureObjsInit(currentRoom);
         lsSet(`w27v5_s_${currentRoom.id}_${item.id}`, JSON.stringify(item));
+        pushRoomRemote(currentRoom);
         spawnBody(item, -1, 1);
         showToast("누끼 오브젝트 떨어뜨렸어요");
       };
@@ -1551,6 +1660,7 @@
     if (!selectedStkId || !currentRoom) return;
     ensureObjsInit(currentRoom);
     lsDel(`w27v5_s_${currentRoom.id}_${selectedStkId}`);
+    pushRoomRemote(currentRoom);
     const idx = bodies.findIndex((b) => b.id === selectedStkId);
     if (idx >= 0) { bodies[idx].el.remove(); bodies.splice(idx, 1); }
     $("stkCount").textContent = String(bodies.length);
@@ -1597,6 +1707,7 @@
     }
 
     lsSet(`w27web_meta_${currentRoom.id}`, JSON.stringify({ title: nextTitle, pin: nextPin }));
+    pushRoomRemote(currentRoom);
     $("roomTitle").textContent = nextTitle;
     $("roomSub").textContent = `${currentRoom.id.toUpperCase()} · PIN ${nextPin}`;
     closeSettings();
@@ -1622,11 +1733,17 @@
     objs.forEach((o, i) => spawnBody(o, i, objs.length));
     startPhysics();
     setTimeout(() => showPostitOverlay(false), 260);
+    if (syncTimer) clearInterval(syncTimer);
+    if (HAS_REMOTE) {
+      pullAllRemote(true);
+      syncTimer = setInterval(() => pullAllRemote(true), 12000);
+    }
   }
   function openRoom(pin) {
     const r = findRoomByPin(pin);
     if (r) openRoomByObj(r);
   }
+  if (HAS_REMOTE) pullAllRemote(false);
 })();
 </script>
 </body>
