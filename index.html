@@ -285,8 +285,17 @@
   .postit-backdrop[hidden] { display: none !important; }
   .postit-backdrop.peeling { opacity: 0; pointer-events: none; }
 
-  .postit-note {
+  .postit-stack {
     position: relative;
+    width: 100%;
+    max-width: 304px;
+    min-height: 236px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .postit-note {
+    position: absolute;
     width: 100%;
     max-width: 300px;
     min-height: 220px;
@@ -298,12 +307,68 @@
     cursor: pointer;
     box-shadow:
       0 2px 3px rgba(0,0,0,0.06),
-      8px 18px 28px -8px rgba(0,0,0,0.22);
+      8px 18px 28px -8px rgba(0,0,0,0.20);
     transition: transform 0.42s cubic-bezier(.22,.85,.32,1), opacity 0.38s ease;
     border-radius: 1px 1px 18px 2px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
+  }
+  .postit-note.c-mint { background: linear-gradient(155deg, #f3fff7 0%, #dcf7e6 68%, #c7eed5 100%); }
+  .postit-note.c-pink { background: linear-gradient(155deg, #fff4f8 0%, #ffe1ec 68%, #f9ccdd 100%); }
+  .postit-note.c-sky { background: linear-gradient(155deg, #f2f9ff 0%, #dceeff 68%, #c5e2fb 100%); }
+  .postit-note.c-lav { background: linear-gradient(155deg, #f9f5ff 0%, #ebe0ff 68%, #dccbfb 100%); }
+  .postit-note.c-mint::after { background: linear-gradient(315deg, rgba(0,0,0,0.08) 0%, rgba(255,255,255,0.55) 45%, #bce8cc 49%, #c7eed5 100%); }
+  .postit-note.c-pink::after { background: linear-gradient(315deg, rgba(0,0,0,0.08) 0%, rgba(255,255,255,0.55) 45%, #f4bed2 49%, #f9ccdd 100%); }
+  .postit-note.c-sky::after { background: linear-gradient(315deg, rgba(0,0,0,0.08) 0%, rgba(255,255,255,0.55) 45%, #b6d8f7 49%, #c5e2fb 100%); }
+  .postit-note.c-lav::after { background: linear-gradient(315deg, rgba(0,0,0,0.08) 0%, rgba(255,255,255,0.55) 45%, #d1bdf5 49%, #dccbfb 100%); }
+  .postit-colors {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .postit-swatch {
+    width: 22px;
+    height: 22px;
+    border-radius: 999px;
+    border: 1.5px solid rgba(0,0,0,0.12);
+    cursor: pointer;
+    padding: 0;
+  }
+  .postit-swatch.active {
+    box-shadow: 0 0 0 2px #fff, 0 0 0 3.5px #141518;
+  }
+  .notice-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 150px;
+    overflow-y: auto;
+    border-top: 1px solid #eef0f4;
+    padding-top: 10px;
+  }
+  .notice-row {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 8px;
+    background: #f7f8fa;
+    border: 1px solid #e6e8ee;
+    border-radius: 8px;
+    padding: 7px 9px;
+    font-size: 12px;
+    line-height: 1.38;
+  }
+  .notice-row-txt { flex: 1; min-width: 0; word-break: keep-all; }
+  .notice-row-meta { font-family: var(--mono); font-size: 9.5px; color: var(--muted); margin-top: 2px; }
+  .notice-row-del {
+    background: none;
+    border: none;
+    color: #9aa0ad;
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+    padding: 0 2px;
   }
   /* subtle tape strip at top */
   .postit-note::before {
@@ -792,19 +857,10 @@
 
 <input type="file" id="cutoutInput" accept="image/*" hidden />
 
-<!-- Event Post-it Overlay (peels off on tap!) -->
+<!-- Event Post-it Overlay (stacked & peels off one by one!) -->
 <div class="postit-backdrop" id="postitOverlay" hidden>
-  <div class="postit-note" id="postitCard" role="button" aria-label="메모지 떼기">
-    <div>
-      <span class="postit-tag" id="postitTag">MEMO · NEW</span>
-      <p class="postit-text" id="postitText"></p>
-    </div>
-    <div class="postit-meta">
-      <span id="postitFrom">from 수현</span>
-      <span id="postitDate">2027.01.01</span>
-    </div>
-  </div>
-  <div class="postit-hint">톡 누르면 포스트잇이 떼져요</div>
+  <div class="postit-stack" id="postitStack"></div>
+  <div class="postit-hint" id="postitHint">톡 누르면 포스트잇이 떼져요</div>
 </div>
 
 <!-- Room Settings Modal (rename freely / PIN change needs admin PIN) -->
@@ -865,11 +921,11 @@
   </div>
 </div>
 
-<!-- Edit Pinned Memo / Notice Modal -->
+<!-- Edit Pinned Memo / Notice Modal (Multiple Post-its) -->
 <div class="modal-bg" id="noticeModal" hidden>
   <div class="modal-win">
     <div class="modal-head">
-      <span>Pinned Memo — Notice</span>
+      <span>Post-it Stack — Memo</span>
       <button class="modal-close" id="closeNoticeBtn">×</button>
     </div>
     <div class="modal-body">
@@ -878,13 +934,24 @@
         <input id="noticeAuthorIn" type="text" placeholder="남기는 사람" maxlength="16" />
       </div>
       <div class="field">
-        <label for="noticeTextIn">MEMO</label>
-        <textarea id="noticeTextIn" rows="4" placeholder="방에 들어오면 맨 먼저 보이게 띄울 한마디나 공지!" maxlength="220"></textarea>
+        <label>COLOR</label>
+        <div class="postit-colors" id="noticeColors">
+          <button type="button" class="postit-swatch active" data-color="yellow" style="background:#fff6a8" aria-label="노랑"></button>
+          <button type="button" class="postit-swatch" data-color="mint" style="background:#d2f3de" aria-label="민트"></button>
+          <button type="button" class="postit-swatch" data-color="pink" style="background:#ffdbe8" aria-label="핑크"></button>
+          <button type="button" class="postit-swatch" data-color="sky" style="background:#d5ebff" aria-label="하늘"></button>
+          <button type="button" class="postit-swatch" data-color="lav" style="background:#e6d7ff" aria-label="라벤더"></button>
+        </div>
+      </div>
+      <div class="field">
+        <label for="noticeTextIn">NEW POST-IT</label>
+        <textarea id="noticeTextIn" rows="3" placeholder="포스트잇 한 장 더 붙이기! 방 들어오면 겹쳐서 떠요." maxlength="220"></textarea>
       </div>
       <div class="modal-actions">
-        <button class="btn-soft" id="cancelNoticeBtn" style="flex:1">취소</button>
-        <button class="btn-lime" id="saveNoticeBtn" style="flex:2">메모 붙이기</button>
+        <button class="btn-soft" id="cancelNoticeBtn" style="flex:1">닫기</button>
+        <button class="btn-lime" id="saveNoticeBtn" style="flex:2">포스트잇 추가</button>
       </div>
+      <div class="notice-list" id="noticeListBox"></div>
     </div>
   </div>
 </div>
@@ -1064,7 +1131,8 @@
         roomId: room.id,
         title: meta.title,
         pin: meta.pin,
-        notice: loadNotice(room),
+        notices: loadNotices(room),
+        notice: loadNotices(room)[0] || null,
         wishes: loadWishes(room),
         objects: loadObjects(room)
       };
@@ -1090,7 +1158,10 @@
         pin: d.pin || room.defaultPin
       }));
     }
-    if (d.notice && d.notice.id) {
+    if (Array.isArray(d.notices)) {
+      lsSet(`w27v4_notices_${rid}`, JSON.stringify(d.notices));
+    } else if (d.notice && d.notice.id) {
+      lsSet(`w27v4_notices_${rid}`, JSON.stringify([d.notice]));
       lsSet(`w27v4_notice_${rid}`, JSON.stringify(d.notice));
     }
     if (Array.isArray(d.wishes)) {
@@ -1241,40 +1312,182 @@
     currentRoom = null;
   });
 
-  /* ---------- EVENT POST-IT OVERLAY ---------- */
-  function loadNotice(room) {
+  /* ---------- STACKED EVENT POST-IT OVERLAY ---------- */
+  let pickedPostitColor = "yellow";
+  let activePostitQueue = [];
+  let peelingBusy = false;
+
+  function loadNotices(room) {
+    const rawArr = lsGet(`w27v4_notices_${room.id}`);
+    if (rawArr) {
+      try {
+        const arr = JSON.parse(rawArr);
+        if (Array.isArray(arr)) return arr.filter((x) => x && x.text);
+      } catch {}
+    }
     const raw = lsGet(`w27v4_notice_${room.id}`);
-    if (!raw) return room.defaultNotice;
-    try { return JSON.parse(raw); } catch { return room.defaultNotice; }
+    if (raw) {
+      try {
+        const o = JSON.parse(raw);
+        if (o && o.text) return [o];
+      } catch {}
+    }
+    return room.defaultNotice ? [room.defaultNotice] : [];
   }
+  function saveNotices(room, list) {
+    lsSet(`w27v4_notices_${room.id}`, JSON.stringify(list));
+    if (list[0]) lsSet(`w27v4_notice_${room.id}`, JSON.stringify(list[0]));
+  }
+  function loadNotice(room) {
+    return loadNotices(room)[0] || null;
+  }
+  function noticesSig(list) {
+    return list.map((x) => x.id).join(",");
+  }
+
   function showPostitOverlay(force = false) {
     if (!currentRoom) return;
-    const n = loadNotice(currentRoom);
-    if (!n || !n.text) return;
-    const seenId = lsGet(`w27v4_nseen_${currentRoom.id}`);
-    if (!force && seenId === n.id) return;
-    $("postitText").textContent = n.text;
-    $("postitFrom").textContent = `from ${n.author || "친구"}`;
-    $("postitDate").textContent = n.date || todayStr();
-    $("postitCard").classList.remove("peel-away");
+    const list = loadNotices(currentRoom);
+    if (!list.length) return;
+    const sig = noticesSig(list);
+    const seenSig = lsGet(`w27v4_nseen_${currentRoom.id}`);
+    if (!force && seenSig === sig) return;
+
+    activePostitQueue = list.slice();
+    const stackEl = $("postitStack");
+    stackEl.innerHTML = "";
+    const tilts = [-3.0, 2.4, -1.6, 3.2, -2.1];
+    const total = list.length;
+
+    // Render back-to-front so index 0 (newest) sits on top!
+    for (let i = total - 1; i >= 0; i--) {
+      const n = list[i];
+      const card = document.createElement("div");
+      const c = n.color && n.color !== "yellow" ? ` c-${n.color}` : "";
+      card.className = `postit-note${c}`;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", "메모지 떼기");
+      const deg = tilts[i % tilts.length];
+      const ox = (i % 3 - 1) * 5;
+      const oy = Math.min(i, 4) * 5;
+      card.style.transform = `translate(${ox}px, ${oy}px) rotate(${deg}deg)`;
+      card.style.zIndex = String(total - i);
+
+      const top = document.createElement("div");
+      const tag = document.createElement("span");
+      tag.className = "postit-tag";
+      tag.textContent = total > 1 ? `MEMO · ${total - i} / ${total}` : "MEMO · NEW";
+      const txt = document.createElement("p");
+      txt.className = "postit-text";
+      txt.textContent = n.text;
+      top.appendChild(tag);
+      top.appendChild(txt);
+
+      const meta = document.createElement("div");
+      meta.className = "postit-meta";
+      const fromEl = document.createElement("span");
+      fromEl.textContent = `from ${n.author || "친구"}`;
+      const dateEl = document.createElement("span");
+      dateEl.textContent = n.date || todayStr();
+      meta.appendChild(fromEl);
+      meta.appendChild(dateEl);
+
+      card.appendChild(top);
+      card.appendChild(meta);
+      stackEl.appendChild(card);
+    }
+
+    updatePostitHint();
     $("postitOverlay").classList.remove("peeling");
     $("postitOverlay").hidden = false;
+    peelingBusy = false;
   }
+
+  function updatePostitHint() {
+    const rem = $("postitStack").querySelectorAll(".postit-note:not(.peel-away)").length;
+    if (rem > 1) {
+      $("postitHint").textContent = `톡 누르면 다음 포스트잇이 나와요 · ${rem - 1}장 더 있음`;
+    } else {
+      $("postitHint").textContent = "톡 누르면 포스트잇이 떼져요";
+    }
+  }
+
   function peelPostit() {
-    if (!currentRoom) return;
-    const n = loadNotice(currentRoom);
-    lsSet(`w27v4_nseen_${currentRoom.id}`, n.id || "seen");
-    $("postitCard").classList.add("peel-away");
-    $("postitOverlay").classList.add("peeling");
-    setTimeout(() => { $("postitOverlay").hidden = true; }, 380);
+    if (!currentRoom || peelingBusy) return;
+    const cards = Array.from($("postitStack").querySelectorAll(".postit-note:not(.peel-away)"));
+    if (!cards.length) { $("postitOverlay").hidden = true; return; }
+    const topCard = cards[cards.length - 1];
+    peelingBusy = true;
+    topCard.classList.add("peel-away");
+
+    if (cards.length > 1) {
+      setTimeout(() => {
+        topCard.remove();
+        updatePostitHint();
+        peelingBusy = false;
+      }, 260);
+    } else {
+      lsSet(`w27v4_nseen_${currentRoom.id}`, noticesSig(activePostitQueue));
+      $("postitOverlay").classList.add("peeling");
+      setTimeout(() => {
+        $("postitOverlay").hidden = true;
+        peelingBusy = false;
+      }, 360);
+    }
   }
   $("postitOverlay").addEventListener("click", peelPostit);
   $("peekNoticeBtn").addEventListener("click", () => showPostitOverlay(true));
 
+  $("noticeColors").querySelectorAll(".postit-swatch").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      pickedPostitColor = btn.dataset.color || "yellow";
+      $("noticeColors").querySelectorAll(".postit-swatch").forEach((b) => b.classList.toggle("active", b === btn));
+    });
+  });
+
+  function renderNoticeList() {
+    const box = $("noticeListBox");
+    if (!box || !currentRoom) return;
+    const list = loadNotices(currentRoom);
+    box.innerHTML = "";
+    if (!list.length) {
+      box.innerHTML = '<div style="font-size:11.5px;color:#8a8f9a;text-align:center;padding:8px 0;">붙어 있는 포스트잇이 없어요</div>';
+      return;
+    }
+    list.forEach((n) => {
+      const row = document.createElement("div");
+      row.className = "notice-row";
+      const txtWrap = document.createElement("div");
+      txtWrap.className = "notice-row-txt";
+      const p = document.createElement("div");
+      p.textContent = n.text;
+      const m = document.createElement("div");
+      m.className = "notice-row-meta";
+      m.textContent = `from ${n.author || "친구"} · ${n.date || todayStr()}`;
+      txtWrap.appendChild(p);
+      txtWrap.appendChild(m);
+      const del = document.createElement("button");
+      del.className = "notice-row-del";
+      del.type = "button";
+      del.textContent = "×";
+      del.setAttribute("aria-label", "포스트잇 삭제");
+      del.addEventListener("click", () => {
+        const next = loadNotices(currentRoom).filter((x) => x.id !== n.id);
+        saveNotices(currentRoom, next);
+        pushRoomRemote(currentRoom);
+        renderNoticeList();
+        showToast("포스트잇을 떼어 냈어요");
+      });
+      row.appendChild(txtWrap);
+      row.appendChild(del);
+      box.appendChild(row);
+    });
+  }
+
   function openNoticeModal() {
-    const n = loadNotice(currentRoom);
-    $("noticeAuthorIn").value = n.author || "";
+    $("noticeAuthorIn").value = "";
     $("noticeTextIn").value = "";
+    renderNoticeList();
     $("noticeModal").hidden = false;
     $("noticeTextIn").focus();
   }
@@ -1286,11 +1499,13 @@
   $("saveNoticeBtn").addEventListener("click", () => {
     const text = $("noticeTextIn").value.trim();
     if (!text) { showToast("메모 내용을 적어 주세요"); return; }
-    const author = $("noticeAuthorIn").value.trim() || "수현";
+    const author = $("noticeAuthorIn").value.trim() || "친구";
     const id = "n_" + Date.now().toString(36);
-    lsSet(`w27v4_notice_${currentRoom.id}`, JSON.stringify({
-      id, text, author, date: todayStr()
-    }));
+    const list = loadNotices(currentRoom);
+    list.unshift({
+      id, text, author, date: todayStr(), color: pickedPostitColor
+    });
+    saveNotices(currentRoom, list);
     pushRoomRemote(currentRoom);
     closeNoticeModal();
     showPostitOverlay(true);
