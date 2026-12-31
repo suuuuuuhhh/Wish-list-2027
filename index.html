@@ -724,12 +724,6 @@
         <button class="kbtn" data-k="0">0</button>
         <button class="kbtn txt" data-k="B">DEL</button>
       </div>
-
-      <div class="room-hints">
-        <button class="hint-link" data-pin="2027">2027 (무리 1)</button>
-        <button class="hint-link" data-pin="1004">1004 (무리 2)</button>
-        <button class="hint-link" data-pin="0115">0115 (수현)</button>
-      </div>
     </div>
   </section>
 
@@ -742,13 +736,13 @@
         <button class="osx-tab" data-filter="done">Done</button>
       </div>
       <button class="osx-pill" id="openSettingsBtn" type="button">설정</button>
-      <button class="osx-pill" id="switchRoomBtn" type="button">방 바꾸기</button>
+      <button class="osx-pill" id="switchRoomBtn" type="button">잠그기</button>
     </header>
 
     <div class="room-head">
       <div>
         <h1 class="room-title" id="roomTitle">무리 1의 2027</h1>
-        <span class="room-sub" id="roomSub">GROUP 01 · PIN 2027</span>
+        <span class="room-sub" id="roomSub">2027 ARCHIVE</span>
       </div>
       <div style="display:flex;align-items:center;gap:8px;">
         <button class="text-link" id="peekNoticeBtn" type="button" style="font-size:11.5px;">메모 보기</button>
@@ -815,7 +809,7 @@
       </div>
       <div style="border-top:1px solid #eef0f4;padding-top:10px;display:flex;flex-direction:column;gap:8px;">
         <div class="field">
-          <label for="setAdminPin">관리자 비밀번호 (비번 변경 시 필요 · 기본 0115)</label>
+          <label for="setAdminPin">관리자 비밀번호 (비번 변경 시 필요)</label>
           <input id="setAdminPin" type="password" inputmode="numeric" maxlength="4" placeholder="관리자 4자리" />
         </div>
         <div class="field">
@@ -913,7 +907,7 @@
     url: "https://yruvbkukwoefitwurqqm.supabase.co",
     anonKey: "sb_publishable_tm8tWeZwVbhEkrXpiLT7HQ_Wvzpqq_6"
   };
-  const ROOM_ROW_ID = { g1: 1, g2: 2, me: 3 };
+  const ROOM_ROW_ID = { g1: 1, g2: 2, g3: 4, me: 3 };
   const ADMIN_PIN = "0115";
   const HAS_REMOTE = !!(SUPABASE_CONFIG.url && SUPABASE_CONFIG.anonKey);
 
@@ -950,6 +944,21 @@
         { id: "s2", text: "맛집 도장깨기 5곳 클리어하기", author: "친구", link: "https://instagram.com", done: false, date: "" }
       ],
       seedObjects: ["paper", "clip", "pin", "cam", "dice"]
+    },
+    "7777": {
+      id: "g3",
+      sub: "GROUP 03 · PIN 7777",
+      title: "무리 3의 2027",
+      defaultNotice: {
+        id: "n_init_4",
+        text: "2027년에 같이 해 보고 싶은 것들 자유롭게 적어 줘!\n장소 링크도 붙여 두면 편해.",
+        author: "수현",
+        date: "2027.01.01"
+      },
+      seedWishes: [
+        { id: "s1", text: "2027년 첫 완전체 모임 잡기", author: "수현", link: "", done: false, date: "" }
+      ],
+      seedObjects: ["pouch", "dice", "clip", "earpods", "paper"]
     },
     "0115": {
       id: "me",
@@ -1115,7 +1124,7 @@
         });
         if (nextSig !== prevSig) {
           $("roomTitle").textContent = nextMeta.title;
-          $("roomSub").textContent = `${currentRoom.id.toUpperCase()} · PIN ${nextMeta.pin}`;
+          $("roomSub").textContent = `2027 ARCHIVE · PIN ${nextMeta.pin}`;
           renderWishes();
           const curIds = bodies.map((b) => b.id).sort().join(",");
           const nextObjs = loadObjects(currentRoom);
@@ -1189,7 +1198,7 @@
       renderPin();
       openRoomByObj(target);
     } else {
-      $("pinErr").textContent = "없는 비밀번호예요 (기본: 2027 / 1004 / 0115)";
+      $("pinErr").textContent = "비밀번호를 다시 확인해 주세요";
       pinBuf = "";
       renderPin();
     }
@@ -1691,7 +1700,7 @@
     let nextPin = meta.pin;
     if (newPin) {
       if (adminIn !== ADMIN_PIN) {
-        showToast("비밀번호 변경은 관리자 PIN(0115)이 필요해요");
+        showToast("관리자 비밀번호가 맞지 않아요");
         return;
       }
       if (!/^\d{4}$/.test(newPin)) {
@@ -1700,7 +1709,7 @@
       }
       const clash = findRoomByPin(newPin);
       if (clash && clash.id !== currentRoom.id) {
-        showToast("다른 방이 이미 쓰는 비밀번호예요");
+        showToast("사용할 수 없는 비밀번호예요");
         return;
       }
       nextPin = newPin;
@@ -1709,7 +1718,7 @@
     lsSet(`w27web_meta_${currentRoom.id}`, JSON.stringify({ title: nextTitle, pin: nextPin }));
     pushRoomRemote(currentRoom);
     $("roomTitle").textContent = nextTitle;
-    $("roomSub").textContent = `${currentRoom.id.toUpperCase()} · PIN ${nextPin}`;
+    $("roomSub").textContent = `2027 ARCHIVE · PIN ${nextPin}`;
     closeSettings();
     showToast(newPin ? "방 이름 & 비밀번호 저장 완료!" : "방 이름 바꿨어요!");
   });
@@ -1720,7 +1729,7 @@
     currentFilter = "all";
     document.querySelectorAll(".osx-tab").forEach((x) => x.classList.toggle("active", x.dataset.filter === "all"));
     $("roomTitle").textContent = meta.title;
-    $("roomSub").textContent = `${room.id.toUpperCase()} · PIN ${meta.pin}`;
+    $("roomSub").textContent = `2027 ARCHIVE · PIN ${meta.pin}`;
     $("syncFooter").textContent = HAS_REMOTE
       ? "실시간 공유 연결됨 · 친구들과 위시/포스트잇/누끼가 같이 보여요."
       : "링크 버튼을 누르면 카카오맵·인스타로 바로 열려요. (실시간 동기화 연결 대기 중)";
